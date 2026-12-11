@@ -600,6 +600,17 @@
             background: rgba(12, 74, 110, 0.16);
         }
 
+        .slot-card.filled-extra {
+            border-style: solid;
+            border-color: rgba(168, 85, 247, 0.5);
+            background: rgba(88, 28, 135, 0.18);
+        }
+
+        .match-card.pokal {
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(30, 41, 59, 0.65), #0f172a);
+            border-color: rgba(52, 211, 153, 0.55);
+        }
+
         .portrait-box {
             width: 44px;
             height: 44px;
@@ -802,7 +813,7 @@
                 </div>
                 <h1 class="hero-title">DFB & UEFA <span>Schiedsrichter-Ansetzer</span></h1>
                 <p class="hero-sub">
-                    Starte in der 4. Liga, besetze flexibel 1 bis 3 Spiele pro Spieltag, bilde eingespielte Gespanne, scoute & forme Jugend-SR samt Jugend-SRA und steige bis in die UEFA Champions League auf.
+                    Starte in der 4. Liga, besetze flexibel 1 bis 3 Spiele pro Spieltag (inkl. DFB-Pokal-Runden, 4. Offiziellem in Liga 3/4 & VAR ab Liga 2), bilde eingespielte Gespanne, scoute & forme Jugend-SR samt Jugend-SRA und steige bis in die UEFA Champions League auf.
                 </p>
             </div>
 
@@ -2463,6 +2474,9 @@ function createFreshCareerState(managerName, startLeagueId) {
         pendingTribunal: null,
         isPromotionBonusPhase: false,
         pendingPromotionTargetLeague: null,
+        isPokalMatchday: false,
+        pokalRoundsPlayedThisSeason: 0,
+        nextPokalMatchday: 6 + Math.floor(Math.random() * 3),
         trioFamiliarity: {},
         pairFamiliarity: {},
         seasonPairFamiliarity: {},
@@ -2471,7 +2485,7 @@ function createFreshCareerState(managerName, startLeagueId) {
         backgroundSeasonGrades: [],
         sraSeasonGrades: [],
         currentMatches: [],
-        expandedMatches: [true, true, true]
+        expandedMatches: [false, false, false]
     };
 
     state.currentMatches = generateMatchdayFixtures(state);
@@ -2498,6 +2512,9 @@ function ensureStateIntegrity() {
     if (!gameState.pairFamiliarity) gameState.pairFamiliarity = {};
     if (!gameState.seasonPairFamiliarity) gameState.seasonPairFamiliarity = {};
     if (!Array.isArray(gameState.newsFeed)) gameState.newsFeed = [];
+    if (typeof gameState.isPokalMatchday !== "boolean") gameState.isPokalMatchday = false;
+    if (typeof gameState.pokalRoundsPlayedThisSeason !== "number") gameState.pokalRoundsPlayedThisSeason = 0;
+    if (typeof gameState.nextPokalMatchday !== "number") gameState.nextPokalMatchday = 6 + Math.floor(Math.random() * 3);
     if (!Array.isArray(gameState.seasonGrades)) gameState.seasonGrades = [];
     if (!Array.isArray(gameState.backgroundSeasonGrades)) gameState.backgroundSeasonGrades = [];
     if (!Array.isArray(gameState.sraSeasonGrades)) gameState.sraSeasonGrades = [];
@@ -2516,7 +2533,7 @@ function ensureStateIntegrity() {
     });
 
     if (!Array.isArray(gameState.expandedMatches) || gameState.expandedMatches.length === 0) {
-        gameState.expandedMatches = [true, true, true];
+        gameState.expandedMatches = [false, false, false];
     }
     if (!Array.isArray(gameState.currentMatches) || gameState.currentMatches.length === 0) {
         gameState.currentMatches = generateMatchdayFixtures(gameState);
@@ -2526,7 +2543,11 @@ function ensureStateIntegrity() {
 function getCompetitionContext(state) {
     if (state.isPromotionBonusPhase) {
         const cfg = PROMOTION_FINALS_CONFIG[state.currentLeague];
-        return { isCL: false, label: cfg ? cfg.compLabel : "Aufstiegs-Endspiel", roundLabel: cfg ? cfg.title : "Aufstiegs-Bonusspiel" };
+        return { isCL: false, isPokal: false, label: cfg ? cfg.compLabel : "Aufstiegs-Endspiel", roundLabel: cfg ? cfg.title : "Aufstiegs-Bonusspiel" };
+    }
+    if (state.isPokalMatchday) {
+        const rNum = (state.pokalRoundsPlayedThisSeason || 0) + 1;
+        return { isCL: false, isPokal: true, label: `🏆 DFB-Pokal • ${rNum}. Hauptrunde (K.o.-Spiel)`, roundLabel: `DFB-Pokal Runde ${rNum}` };
     }
     const lid = state.currentLeague;
     if (lid !== 0) {
@@ -2614,6 +2635,104 @@ const MATCH_ARCHETYPES = [
         note: "Ab der 75. Minute brechen alle Dämme – wer bis in die Nachspielzeit topfit und nervenstark bleibt, behält die Kontrolle."
     }
 ];
+
+function getExtraSlotConfig(leagueId, isPokal) {
+    // 3. & 4. Liga: Optionaler 4. Offizieller (mindert Hitze im Spiel)
+    // Ab 2. Liga (2, 1, 0): Optionaler VAR (steigert Werte bei engen & hitzigen Spielen)
+    if (leagueId >= 3) {
+        return {
+            enabled: true,
+            roleType: "fourth",
+            slotTitle: "4. Offizieller (Optional)",
+            shortLabel: "4. Offizieller",
+            buttonAdd: "+ 4. Offiziellen ansetzen",
+            buttonChange: "4. Offiziellen wechseln",
+            cost: leagueId === 4 ? 1500 : 2500,
+            desc: "Beruhigt Trainerbänke und mindert die Hitze im Spiel spürbar."
+        };
+    }
+    return {
+        enabled: true,
+        roleType: "var",
+        slotTitle: "Video-Assistent / VAR (Optional)",
+        shortLabel: "VAR",
+        buttonAdd: "+ VAR ansetzen",
+        buttonChange: "VAR wechseln",
+        cost: leagueId === 2 ? 4000 : (leagueId === 1 ? 6000 : 8000),
+        desc: "Steigert die Spielleitungs-Werte, besonders in engen & hitzigen Spielen."
+    };
+}
+
+function generatePokalFixtures(state) {
+    const comp = getCompetitionContext(state);
+    const allTeams = [
+        ...LEAGUES[1].teams,
+        ...LEAGUES[2].teams,
+        ...LEAGUES[3].teams,
+        ...LEAGUES[4].teams
+    ];
+    const uniqueTeams = Array.from(new Set(allTeams));
+    const lowerPool = [...LEAGUES[3].teams, ...LEAGUES[4].teams, ...LEAGUES[2].teams.slice(8)].sort(() => Math.random() - 0.5);
+    const topPool = [...LEAGUES[1].teams, ...LEAGUES[2].teams.slice(0, 8)].sort(() => Math.random() - 0.5);
+
+    const fixtures = [];
+    for (let i = 0; i < 3; i++) {
+        // Mindestens 2 Duelle David gegen Goliath (unterklassiges Heimteam vs. Bundesligist/Topklub)
+        let home, away, homeLeagueLabel, awayLeagueLabel;
+        if (i < 2) {
+            home = lowerPool[i];
+            away = topPool[i];
+            homeLeagueLabel = LEAGUES[4].teams.includes(home) ? "4. Liga" : (LEAGUES[3].teams.includes(home) ? "3. Liga" : "2. Liga");
+            awayLeagueLabel = LEAGUES[1].teams.includes(away) ? "1. Liga" : "2. Liga";
+        } else {
+            const shuffledAll = [...uniqueTeams].filter(t => t !== lowerPool[0] && t !== lowerPool[1] && t !== topPool[0] && t !== topPool[1]).sort(() => Math.random() - 0.5);
+            home = shuffledAll[0];
+            away = shuffledAll[1];
+            homeLeagueLabel = "Pokal-Teilnehmer";
+            awayLeagueLabel = "Pokal-Teilnehmer";
+        }
+
+        const isDerby = isDerbyMatch(home, away);
+        const heat = Math.min(98, 76 + Math.floor(Math.random() * 18) + (isDerby ? 6 : 0));
+        const hardness = Math.min(97, 74 + Math.floor(Math.random() * 18));
+        const tempo = Math.min(98, 78 + Math.floor(Math.random() * 17));
+        const offsideIntensity = Math.min(96, 70 + Math.floor(Math.random() * 20));
+
+        const tags = [
+            { label: "🏆 DFB-Pokal (K.o.)", cls: "badge-emerald" },
+            { label: "⏱️ 120 Min. & Elfmeter-Gefahr", cls: "badge-amber" },
+            { label: "🔥 Pokalfight & Hitze", cls: "badge-rose" }
+        ];
+        if (isDerby) tags.push({ label: "⚡ Pokal-Derby", cls: "badge-rose" });
+
+        fixtures.push({
+            id: `pokal_${state.seasonNumber}_${state.matchday}_${i}`,
+            home,
+            away,
+            homeRank: homeLeagueLabel,
+            awayRank: awayLeagueLabel,
+            isCL: false,
+            isPokal: true,
+            compLabel: comp.roundLabel,
+            isDerby,
+            isLateSeasonNerveWar: true,
+            primaryArchetypeId: "late_hectic",
+            secondaryArchetypeId: "cauldron_atmosphere",
+            variantSummary: "🏆 DFB-Pokal • ⏱️ Verlängerung & Elfmeterschießen möglich",
+            heat,
+            hardness,
+            tempo,
+            offsideIntensity,
+            tags,
+            scoutingNote: `DFB-Pokal-Atmosphäre zwischen ${home} (${homeLeagueLabel}) und ${away} (${awayLeagueLabel})! Bei Unentschieden drohen Verlängerung & Elfmeterschießen – extrem hohe Fitness und Stressresistenz über 120 Minuten sind gefragt.`,
+            assignedSR: null,
+            assignedSRA1: null,
+            assignedSRA2: null,
+            assignedExtra: null
+        });
+    }
+    return fixtures;
+}
 
 function generateMatchdayFixtures(state) {
     const lg = LEAGUES[state.currentLeague] || LEAGUES[4];
@@ -2708,7 +2827,8 @@ function generateMatchdayFixtures(state) {
             scoutingNote,
             assignedSR: null,
             assignedSRA1: null,
-            assignedSRA2: null
+            assignedSRA2: null,
+            assignedExtra: null
         });
     }
     return fixtures;
@@ -2909,12 +3029,30 @@ function getCombinedMatchWeights(match) {
     };
 }
 
+function getEffectiveMatchHeat(match) {
+    if (!match) return 60;
+    const lid = gameState ? gameState.currentLeague : 4;
+    const extraCfg = getExtraSlotConfig(lid, match.isPokal);
+    if (match.assignedExtra && extraCfg.roleType === "fourth") {
+        const extraObj = getAllReferees().find(r => r.id === match.assignedExtra) || getAllAssistants().find(a => a.id === match.assignedExtra);
+        const calmVal = extraObj ? (extraObj.calm || 78) : 78;
+        const reduction = 7 + Math.round(Math.max(0, calmVal - 70) * 0.2);
+        return Math.max(30, match.heat - reduction);
+    }
+    return match.heat;
+}
+
 function calculateSRFitScore(rawSr, match, sra1Id, sra2Id) {
     const sr = normalizeSRStats(rawSr);
     const morale = (gameState && gameState.moraleMap && typeof gameState.moraleMap[sr.id] === "number") ? gameState.moraleMap[sr.id] : 80;
     const moraleMod = (morale - 75) * 0.28;
 
     const w = getCombinedMatchWeights(match);
+    // Im DFB-Pokal (120 Min. & Elfmeterschießen) zählen Fitness & Stressresistenz doppelt stark
+    if (match.isPokal) {
+        w.stamina *= 1.55;
+        w.stress *= 1.55;
+    }
     const totalW = w.calm + w.tough + w.exp + w.flow + w.stamina + w.stress;
 
     const weightedSum =
@@ -2939,9 +3077,25 @@ function calculateSRFitScore(rawSr, match, sra1Id, sra2Id) {
     const famInfo = getTrioFamiliarityInfo(sr.id, sra1Id, sra2Id);
     synergyBonus += famInfo.bonus;
 
+    // Bonus durch optionalen VAR (ab 2. Liga) oder 4. Offiziellen (3. & 4. Liga)
+    const lid = gameState ? gameState.currentLeague : 4;
+    const extraCfg = getExtraSlotConfig(lid, match.isPokal);
+    if (match.assignedExtra) {
+        const extraObj = getAllReferees().find(r => r.id === match.assignedExtra) || getAllAssistants().find(a => a.id === match.assignedExtra);
+        const extraOvr = extraObj ? (typeof extraObj.flow === "number" ? calculateSROverall(extraObj) : calculateSRAOverall(extraObj)) : 80;
+        if (extraCfg.roleType === "var") {
+            const isTightOrHeated = match.heat >= 72 || match.isDerby || match.isLateSeasonNerveWar || match.isPokal || match.primaryArchetypeId === "var_penalty_drama";
+            synergyBonus += (isTightOrHeated ? 4.2 : 2.5) + Math.max(0, (extraOvr - 75) * 0.08);
+        } else if (extraCfg.roleType === "fourth") {
+            const isHeated = match.heat >= 70 || match.isDerby || match.isPokal;
+            synergyBonus += (isHeated ? 3.2 : 1.8) + Math.max(0, (extraOvr - 70) * 0.06);
+        }
+    }
+
+    const effHeat = getEffectiveMatchHeat(match);
     const acclim = getYouthAcclimatizationInfo(sr);
     if (acclim.isYouth && !acclim.isAcclimatized) {
-        const isHeatedOrHard = match.heat >= 74 || match.hardness >= 74 || match.isDerby || match.isLateSeasonNerveWar;
+        const isHeatedOrHard = effHeat >= 74 || match.hardness >= 74 || match.isDerby || match.isLateSeasonNerveWar;
         if (isHeatedOrHard) {
             synergyBonus -= 18;
         }
@@ -3043,11 +3197,11 @@ function updateAllUI() {
     document.getElementById("ui-league-name").textContent = lg.shortName;
     document.getElementById("ui-season-badge").textContent = gameState.seasonYear;
     document.getElementById("ui-manager-badge").textContent = gameState.managerName;
-    document.getElementById("ui-matchday").textContent = gameState.isPromotionBonusPhase ? "Finale" : `${gameState.matchday}/${lg.matchdays}`;
+    document.getElementById("ui-matchday").textContent = gameState.isPromotionBonusPhase ? "Finale" : (gameState.isPokalMatchday ? `Pokal (${gameState.matchday}/${lg.matchdays})` : `${gameState.matchday}/${lg.matchdays}`);
     document.getElementById("ui-phase-label").textContent = comp.label;
 
-    document.getElementById("compact-league-name").textContent = lg.shortName;
-    document.getElementById("compact-matchday").textContent = gameState.isPromotionBonusPhase ? "Bonus-Finale" : `SpT ${gameState.matchday}/${lg.matchdays}`;
+    document.getElementById("compact-league-name").textContent = gameState.isPokalMatchday ? "DFB-Pokal" : lg.shortName;
+    document.getElementById("compact-matchday").textContent = gameState.isPromotionBonusPhase ? "Bonus-Finale" : (gameState.isPokalMatchday ? `Pokal R${(gameState.pokalRoundsPlayedThisSeason || 0) + 1}` : `SpT ${gameState.matchday}/${lg.matchdays}`);
 
     const budgetEl = document.getElementById("ui-budget-display");
     const compactBudgetEl = document.getElementById("compact-budget");
@@ -3067,6 +3221,12 @@ function updateAllUI() {
             <button type="button" onclick="skipPromotionBonusMatch()" class="btn btn-dark">⏭️ Endspiel überspringen</button>
             <button type="button" onclick="executePromotionBonusMatch()" class="btn btn-amber">🏆 Endspiel anpfeifen</button>
         `;
+    } else if (gameState.isPokalMatchday) {
+        const pokalR = (gameState.pokalRoundsPlayedThisSeason || 0) + 1;
+        const pokalPay = lg.perMatchPay + 1000;
+        document.getElementById("ui-matchday-headline").textContent = `🏆 DFB-Pokal-Spieltag (Runde ${pokalR}/2 diese Saison)`;
+        document.getElementById("ui-remaining-md-info").textContent = `K.o.-Spiele • +${formatEuro(pokalPay)}/Spiel`;
+        document.getElementById("ui-matchday-subtext").textContent = "Unterklassige Klubs fordern Bundesligisten! Verlängerung & Elfmeterschießen möglich – hohe Fitness & Stressresistenz entscheidend.";
     } else {
         const remaining = lg.matchdays - gameState.matchday + 1;
         document.getElementById("ui-matchday-headline").textContent = `Spieltag ${gameState.matchday} – ${comp.roundLabel}`;
@@ -3204,7 +3364,9 @@ function renderMatchesList() {
         const srOVR = srObj ? calculateSROverall(srObj) : 0;
         const acclim = srObj ? getYouthAcclimatizationInfo(srObj) : { isYouth: false, isAcclimatized: true };
 
-        const cardCls = m.isPromotionBonus ? "bonus" : (m.isCL ? "cl" : (isReady ? "ready" : (isPartial ? "partial" : "")));
+        const cardCls = m.isPromotionBonus ? "bonus" : (m.isPokal ? "pokal" : (m.isCL ? "cl" : (isReady ? "ready" : (isPartial ? "partial" : ""))));
+        const effHeat = getEffectiveMatchHeat(m);
+        const heatReduced = effHeat < m.heat;
         const statusBadge = isReady
             ? `<span class="badge badge-emerald mono">✓ BEREIT</span>`
             : isPartial
@@ -3230,7 +3392,7 @@ function renderMatchesList() {
                         <div class="team-side home">
                             <div style="min-width:0;">
                                 <div class="team-name">${m.home}</div>
-                                <div class="team-rank">Tabellenplatz ${m.homeRank}.</div>
+                                <div class="team-rank">${typeof m.homeRank === 'number' ? `Tabellenplatz ${m.homeRank}.` : m.homeRank}</div>
                             </div>
                             ${renderTeamBadge(m.home, false)}
                         </div>
@@ -3241,7 +3403,7 @@ function renderMatchesList() {
                             ${renderTeamBadge(m.away, false)}
                             <div style="min-width:0;">
                                 <div class="team-name">${m.away}</div>
-                                <div class="team-rank">Tabellenplatz ${m.awayRank}.</div>
+                                <div class="team-rank">${typeof m.awayRank === 'number' ? `Tabellenplatz ${m.awayRank}.` : m.awayRank}</div>
                             </div>
                         </div>
                     </div>
@@ -3252,7 +3414,7 @@ function renderMatchesList() {
                         <div class="scouting-strip">
                             <span>${m.scoutingNote}</span>
                             <div class="flex-row mono" style="font-size:10px;">
-                                <span class="badge">Hitze <strong style="color:#fff;">${m.heat}</strong></span>
+                                <span class="badge ${heatReduced ? 'badge-emerald' : ''}">Hitze <strong style="color:#fff;">${effHeat}</strong>${heatReduced ? ` (statt ${m.heat})` : ''}</span>
                                 <span class="badge">Härte <strong style="color:#fff;">${m.hardness}</strong></span>
                                 <span class="badge">Tempo <strong style="color:#fff;">${m.tempo}</strong></span>
                                 <span class="badge">Abseits <strong style="color:#fff;">${m.offsideIntensity}</strong></span>
@@ -3294,12 +3456,52 @@ function renderMatchesList() {
 
                             ${renderAssistantSlotHtml(idx, "sra1", "Assistent 1 (SRA 1)", sra1Obj, srObj)}
                             ${renderAssistantSlotHtml(idx, "sra2", "Assistent 2 (SRA 2)", sra2Obj, srObj)}
+                            ${renderExtraSlotHtml(idx, m)}
                         </div>
                     </div>
                 ` : ''}
             </div>
         `;
     }).join("");
+}
+
+function renderExtraSlotHtml(matchIdx, match) {
+    const lid = gameState ? gameState.currentLeague : 4;
+    const cfg = getExtraSlotConfig(lid, match.isPokal);
+    const extraId = match.assignedExtra;
+    const extraObj = extraId
+        ? (getAllReferees().find(r => r.id === extraId) || getAllAssistants().find(a => a.id === extraId))
+        : null;
+    const ovr = extraObj ? (typeof extraObj.flow === "number" ? calculateSROverall(extraObj) : calculateSRAOverall(extraObj)) : 0;
+
+    return `
+        <div class="slot-card ${extraObj ? 'filled-extra' : ''}">
+            <div>
+                <div class="flex-between" style="font-size:10px; font-weight:800; color:#d8b4fe; text-transform:uppercase; margin-bottom:6px;">
+                    <span>${cfg.slotTitle}</span>
+                    <span class="mono" style="color:#fcd34d;">-${formatEuro(cfg.cost)}</span>
+                </div>
+                ${extraObj ? `
+                    <div class="flex-row" style="gap:10px; flex-wrap:nowrap;">
+                        ${renderRefPortrait(extraObj, false)}
+                        <div style="min-width:0;">
+                            <div style="font-weight:900; font-size:13px;">${extraObj.name} <span class="badge badge-purple mono" style="padding:1px 5px; font-size:9px;">OVR ${ovr}</span></div>
+                            <div style="font-size:11px; color:#d8b4fe;">${extraObj.tag}</div>
+                            <div style="font-size:10px; color:#6ee7b7; margin-top:2px;">✓ ${cfg.roleType === 'var' ? 'VAR-Bonus aktiv' : 'Hitze-Dämpfung aktiv'}</div>
+                        </div>
+                    </div>
+                ` : `
+                    <div style="font-size:11px; color:#94a3b8; padding:10px 0; text-align:center;">
+                        ${cfg.desc}
+                    </div>
+                `}
+            </div>
+            <div class="flex-row">
+                <button type="button" onclick="openPickerModal(${matchIdx}, 'extra')" class="btn btn-dark" style="flex:1; border-color:rgba(168,85,247,0.5); color:#e9d5ff;">${extraObj ? cfg.buttonChange : cfg.buttonAdd}</button>
+                ${extraObj ? `<button type="button" onclick="clearSlot(${matchIdx}, 'extra')" class="btn btn-dark" title="Entfernen">✕</button>` : ''}
+            </div>
+        </div>
+    `;
 }
 
 function renderAssistantSlotHtml(matchIdx, slotKey, label, sraObj, srObj) {
@@ -3348,6 +3550,7 @@ window.clearSlot = function(matchIdx, slotKey) {
     if (slotKey === "sr") m.assignedSR = null;
     if (slotKey === "sra1") m.assignedSRA1 = null;
     if (slotKey === "sra2") m.assignedSRA2 = null;
+    if (slotKey === "extra") m.assignedExtra = null;
     saveGameState();
     renderMatchesList();
 };
@@ -3389,6 +3592,11 @@ window.openPickerModal = function(matchIdx, slot) {
         document.getElementById("picker-role-badge").textContent = "Hauptschiedsrichter wählen";
         document.getElementById("picker-role-badge").className = "badge badge-emerald";
         document.getElementById("picker-headline").textContent = gameState.isPromotionBonusPhase ? "Schiedsrichter-Kader (Aktuelle & Neue Liga)" : "Schiedsrichter-Kader der Liga";
+    } else if (slot === "extra") {
+        const extraCfg = getExtraSlotConfig(gameState.currentLeague, m.isPokal);
+        document.getElementById("picker-role-badge").textContent = `${extraCfg.shortLabel} wählen (-${formatEuro(extraCfg.cost)})`;
+        document.getElementById("picker-role-badge").className = "badge badge-purple";
+        document.getElementById("picker-headline").textContent = `${extraCfg.slotTitle} • ${extraCfg.desc}`;
     } else {
         const srObj = m.assignedSR ? getAllReferees().find(r => r.id === m.assignedSR) : null;
         document.getElementById("picker-role-badge").textContent = slot === "sra1" ? "Assistent 1 wählen" : "Assistent 2 wählen";
@@ -3421,6 +3629,10 @@ window.renderPickerList = function() {
         if (fm.assignedSR && !(fIdx === matchIdx && slot === "sr")) usedSRIds.add(fm.assignedSR);
         if (fm.assignedSRA1 && !(fIdx === matchIdx && slot === "sra1")) usedSRAIds.add(fm.assignedSRA1);
         if (fm.assignedSRA2 && !(fIdx === matchIdx && slot === "sra2")) usedSRAIds.add(fm.assignedSRA2);
+        if (fm.assignedExtra && !(fIdx === matchIdx && slot === "extra")) {
+            usedSRIds.add(fm.assignedExtra);
+            usedSRAIds.add(fm.assignedExtra);
+        }
     });
 
     if (slot === "sr") {
@@ -3504,6 +3716,65 @@ window.renderPickerList = function() {
 
                     <button type="button" ${busy ? 'disabled' : `onclick="selectOfficialForSlot('${sr.id}')"`} class="btn ${busy ? 'btn-dark' : 'btn-primary'}" style="width:100%;">
                         ${busy ? 'Bereits aktiv' : 'Diesen Schiedsrichter ansetzen'}
+                    </button>
+                </div>
+            `;
+        }).join("");
+    } else if (slot === "extra") {
+        const extraCfg = getExtraSlotConfig(gameState.currentLeague, m.isPokal);
+        const srCandidates = getLeagueRefPool(gameState).map(r => ({ ...r, _kind: "SR" }));
+        const sraCandidates = getLeagueAssistantPool(gameState).map(a => ({ ...a, _kind: "SRA" }));
+        const rawList = extraCfg.roleType === "var" ? [...srCandidates, ...sraCandidates] : [...srCandidates, ...sraCandidates];
+
+        let pool = rawList.map(person => {
+            const ovr = person._kind === "SR" ? calculateSROverall(person) : calculateSRAOverall(person);
+            const morale = gameState.moraleMap[person.id] || 80;
+            const busy = usedSRIds.has(person.id) || usedSRAIds.has(person.id);
+            const isYouthTalent = Boolean(person.isYouthGraduate && activeYouthSet.has(person.id));
+            const keyStat = extraCfg.roleType === "var" ? (person.flow || person.offside || 78) : (person.calm || 78);
+            const fit = Math.min(99, Math.round(ovr * 0.65 + keyStat * 0.35));
+            return { person, fit, ovr, morale, busy, isYouthTalent };
+        });
+
+        if (pickerOnlyYouth) pool = pool.filter(x => x.isYouthTalent);
+        if (query) pool = pool.filter(x => x.person.name.toLowerCase().includes(query) || x.person.tag.toLowerCase().includes(query));
+
+        pool.sort((a, b) => {
+            if (a.busy !== b.busy) return a.busy ? 1 : -1;
+            if (sortBy === "ovr") return b.ovr - a.ovr;
+            if (sortBy === "morale") return b.morale - a.morale;
+            if (sortBy === "calm") return (b.person.calm || 75) - (a.person.calm || 75);
+            return b.fit - a.fit;
+        });
+
+        container.innerHTML = pool.map(({ person, fit, ovr, morale, busy, isYouthTalent }) => {
+            const youthBadge = isYouthTalent ? `<span class="badge badge-emerald" style="padding:1px 5px; font-size:9px;">🎓 Jugend</span>` : "";
+            const keyLabel = extraCfg.roleType === "var"
+                ? `Regelgefühl/Abseits: ${person.flow || person.offside || 78}`
+                : `Ruhe: ${person.calm || 78} • Stress: ${person.stress || 78}`;
+            return `
+                <div class="slot-card" style="border-style:solid; border-color:rgba(168,85,247,0.4); opacity:${busy ? '0.45' : '1'};">
+                    <div>
+                        <div class="flex-between" style="flex-wrap:nowrap;">
+                            <div class="flex-row" style="gap:8px; flex-wrap:nowrap; min-width:0;">
+                                ${renderRefPortrait(person, false)}
+                                <div style="min-width:0;">
+                                    <div style="font-weight:900; font-size:13px;">${person.name} <span class="badge badge-purple mono" style="padding:1px 4px; font-size:9px;">${person._kind}</span> ${youthBadge}</div>
+                                    <div style="font-size:11px; color:#d8b4fe;">${person.tag}</div>
+                                </div>
+                            </div>
+                            <div style="text-align:right; flex-shrink:0;">
+                                <span class="badge badge-purple mono">${fit}%</span>
+                                <div class="mono" style="font-size:10px; color:#fcd34d; font-weight:800; margin-top:2px;">OVR ${ovr}</div>
+                            </div>
+                        </div>
+                        <div class="flex-between" style="font-size:11px; margin-top:8px; padding-top:6px; border-top:1px solid var(--border-color);">
+                            <span style="color:#cbd5e1;">${keyLabel}</span>
+                            <span style="color:#94a3b8;">Moral: <strong class="mono" style="color:#fff;">${morale}%</strong></span>
+                        </div>
+                    </div>
+                    <button type="button" ${busy ? 'disabled' : `onclick="selectOfficialForSlot('${person.id}')"`} class="btn ${busy ? 'btn-dark' : 'btn-primary'}" style="width:100%;">
+                        ${busy ? 'Bereits aktiv' : `Als ${extraCfg.shortLabel} ansetzen (-${formatEuro(extraCfg.cost)})`}
                     </button>
                 </div>
             `;
@@ -3628,6 +3899,8 @@ window.selectOfficialForSlot = function(officialId) {
         m.assignedSRA1 = officialId;
     } else if (slot === "sra2") {
         m.assignedSRA2 = officialId;
+    } else if (slot === "extra") {
+        m.assignedExtra = officialId;
     }
 
     closePickerModal();
@@ -3677,6 +3950,18 @@ window.autoAssignRandom = function() {
 
 window.skipMatchday = function() {
     if (!gameState) return;
+    if (gameState.isPokalMatchday) {
+        gameState.isPokalMatchday = false;
+        gameState.pokalRoundsPlayedThisSeason = (gameState.pokalRoundsPlayedThisSeason || 0) + 1;
+        gameState.nextPokalMatchday = gameState.matchday + 6 + Math.floor(Math.random() * 3);
+        gameState.currentMatches = generateMatchdayFixtures(gameState);
+        gameState.expandedMatches = [false, false, false];
+        saveGameState();
+        updateAllUI();
+        showToast("DFB-Pokal-Spieltag übersprungen – weiter im Ligabetrieb.", "amber");
+        return;
+    }
+
     simulateBackgroundTableMatchday(gameState);
     simulateBackgroundOfficialsMatchday(gameState, new Set());
     simulateOtherLeagueYouthOfficialsMatchday(gameState);
@@ -3685,13 +3970,29 @@ window.skipMatchday = function() {
         triggerEndOfSeason();
     } else {
         gameState.matchday += 1;
+        if (shouldTriggerPokalMatchday(gameState, lg)) {
+            gameState.isPokalMatchday = true;
+            gameState.currentMatches = generatePokalFixtures(gameState);
+            gameState.expandedMatches = [false, false, false];
+            saveGameState();
+            updateAllUI();
+            showToast("🏆 DFB-Pokal-Spieltag eingeschoben!", "emerald");
+            return;
+        }
         gameState.currentMatches = generateMatchdayFixtures(gameState);
-        gameState.expandedMatches = [true, true, true];
+        gameState.expandedMatches = [false, false, false];
         saveGameState();
         updateAllUI();
         showToast("Spieltag übersprungen.", "amber");
     }
 };
+
+function shouldTriggerPokalMatchday(state, lg) {
+    if (state.currentLeague === 0) return false; // Nicht in der Champions League
+    if ((state.pokalRoundsPlayedThisSeason || 0) >= 2) return false; // Maximal 2 DFB-Pokal-Spieltage pro Saison
+    if (state.matchday >= lg.matchdays - 1) return false;
+    return state.matchday >= (state.nextPokalMatchday || 7);
+}
 
 window.initiateMatchdayExecution = function() {
     if (!gameState) return;
@@ -3716,7 +4017,7 @@ window.initiateMatchdayExecution = function() {
         return;
     }
 
-    if (Math.random() < 0.35) {
+    if (Math.random() < 0.13) {
         const eventObj = buildRandomPreMatchEvent(readyMatches);
         if (eventObj) {
             openEventModal(eventObj);
@@ -4260,21 +4561,52 @@ function executeMatchdaySimulation(eventMod) {
     const usedSRThisMatchday = new Set();
 
     gameState.currentMatches.forEach(m => {
-        const hg = Math.floor(Math.random() * 4);
-        const ag = Math.floor(Math.random() * 4);
-        updateTableForFixture(m.home, m.away, hg, ag);
+        let hg = Math.floor(Math.random() * 4);
+        let ag = Math.floor(Math.random() * 4);
+        let scoreStr = `${hg}:${ag}`;
+        let pokalDecisionNote = "";
+
+        if (m.isPokal) {
+            // Im DFB-Pokal gibt es bei Unentschieden Verlängerung (120 Min.) und ggf. Elfmeterschießen
+            if (hg === ag) {
+                const etHome = Math.random() < 0.35 ? 1 : 0;
+                const etAway = Math.random() < 0.35 ? 1 : 0;
+                hg += etHome;
+                ag += etAway;
+                if (hg !== ag) {
+                    scoreStr = `${hg}:${ag} n.V.`;
+                    pokalDecisionNote = "Dramatische Verlängerung über 120 Minuten!";
+                } else {
+                    const penHome = 4 + Math.floor(Math.random() * 3);
+                    const penAway = Math.random() < 0.5 ? penHome + 1 : penHome - 1;
+                    scoreStr = `${hg + penHome}:${ag + penAway} n.E.`;
+                    pokalDecisionNote = "Nervenaufreibendes Elfmeterschießen nach 120 Minuten!";
+                }
+            }
+        } else {
+            updateTableForFixture(m.home, m.away, hg, ag);
+        }
 
         if (!m.assignedSR || !m.assignedSRA1 || !m.assignedSRA2) {
             results.push({
                 unassigned: true,
                 match: `${m.home} – ${m.away}`,
-                score: `${hg}:${ag}`
+                score: scoreStr
             });
             return;
         }
 
         usedSRThisMatchday.add(m.assignedSR);
-        matchdayEarnings += lg.perMatchPay;
+        const baseMatchPay = m.isPokal ? (lg.perMatchPay + 1000) : lg.perMatchPay;
+        let extraCost = 0;
+        let extraLabelUsed = "";
+        if (m.assignedExtra) {
+            const extraCfg = getExtraSlotConfig(gameState.currentLeague, m.isPokal);
+            extraCost = extraCfg.cost;
+            const extraObj = getAllReferees().find(r => r.id === m.assignedExtra) || getAllAssistants().find(a => a.id === m.assignedExtra);
+            extraLabelUsed = extraObj ? ` • ${extraCfg.shortLabel}: ${extraObj.name} (-${formatEuro(extraCost)})` : "";
+        }
+        matchdayEarnings += (baseMatchPay - extraCost);
 
         const sr = allSR.find(r => r.id === m.assignedSR);
         const sra1 = allSRA.find(a => a.id === m.assignedSRA1);
@@ -4292,8 +4624,9 @@ function executeMatchdaySimulation(eventMod) {
             }
         }
 
+        const effHeat = getEffectiveMatchHeat(m);
         const acclim = getYouthAcclimatizationInfo(sr);
-        const isHardMatch = m.heat >= 74 || m.hardness >= 74 || m.isDerby || m.isLateSeasonNerveWar;
+        const isHardMatch = effHeat >= 74 || m.hardness >= 74 || m.isDerby || m.isLateSeasonNerveWar;
         const acclimWarning = acclim.isYouth && !acclim.isAcclimatized && isHardMatch;
 
         const grade = rollRealisticMatchGrade(fit, m, acclimWarning, famGames >= 3);
@@ -4365,15 +4698,15 @@ function executeMatchdaySimulation(eventMod) {
             matchday: gameState.matchday,
             compLabel: m.compLabel,
             match: `${m.home} – ${m.away}`,
-            score: `${hg}:${ag}`,
+            score: scoreStr,
             srId: sr.id,
             srName: sr.name,
             sra1Id: sra1.id,
             sra2Id: sra2.id,
-            sraNames: `${sra1.name}, ${sra2.name}`,
+            sraNames: `${sra1.name}, ${sra2.name}${extraLabelUsed}`,
             fit,
             grade,
-            feedback
+            feedback: (pokalDecisionNote ? pokalDecisionNote + " " : "") + feedback
         });
 
         gameState.sraSeasonGrades.push(
@@ -4384,13 +4717,13 @@ function executeMatchdaySimulation(eventMod) {
         results.push({
             unassigned: false,
             match: `${m.home} – ${m.away}`,
-            score: `${hg}:${ag}`,
+            score: scoreStr,
             srName: sr.name,
-            sraNames: `${sra1.name} & ${sra2.name}`,
+            sraNames: `${sra1.name} & ${sra2.name}${extraLabelUsed}`,
             grade,
             fit,
             famGames,
-            feedback: feedback + (devNotes.length ? " " + devNotes.join(" ") : "")
+            feedback: (pokalDecisionNote ? pokalDecisionNote + " " : "") + feedback + (devNotes.length ? " " + devNotes.join(" ") : "")
         });
     });
 
@@ -4411,8 +4744,10 @@ function openResultsModal(results, earnings) {
     const lg = LEAGUES[gameState.currentLeague] || LEAGUES[4];
     document.getElementById("results-modal-title").textContent = gameState.isPromotionBonusPhase
         ? `Endspiel-Bericht`
-        : `${lg.shortName} • Spieltag ${gameState.matchday}`;
-    document.getElementById("results-earnings-badge").textContent = `+${formatEuro(earnings)}`;
+        : (gameState.isPokalMatchday ? `🏆 DFB-Pokal • Runde ${(gameState.pokalRoundsPlayedThisSeason || 0) + 1}` : `${lg.shortName} • Spieltag ${gameState.matchday}`);
+    const earnBadge = document.getElementById("results-earnings-badge");
+    earnBadge.textContent = earnings >= 0 ? `+${formatEuro(earnings)}` : `${formatEuro(earnings)}`;
+    earnBadge.className = earnings >= 0 ? "badge badge-emerald mono" : "badge badge-rose mono";
 
     const body = document.getElementById("results-modal-body");
     body.innerHTML = results.map(r => {
@@ -4504,13 +4839,34 @@ function advanceAfterMatchday() {
         return;
     }
 
+    if (gameState.isPokalMatchday) {
+        gameState.isPokalMatchday = false;
+        gameState.pokalRoundsPlayedThisSeason = (gameState.pokalRoundsPlayedThisSeason || 0) + 1;
+        gameState.nextPokalMatchday = gameState.matchday + 6 + Math.floor(Math.random() * 3);
+        gameState.currentMatches = generateMatchdayFixtures(gameState);
+        gameState.expandedMatches = [false, false, false];
+        saveGameState();
+        updateAllUI();
+        showToast("DFB-Pokal-Runde beendet – zurück zum regulären Spieltag!", "emerald");
+        return;
+    }
+
     const lg = LEAGUES[gameState.currentLeague] || LEAGUES[4];
     if (gameState.matchday >= lg.matchdays) {
         triggerEndOfSeason();
     } else {
         gameState.matchday += 1;
+        if (shouldTriggerPokalMatchday(gameState, lg)) {
+            gameState.isPokalMatchday = true;
+            gameState.currentMatches = generatePokalFixtures(gameState);
+            gameState.expandedMatches = [false, false, false];
+            saveGameState();
+            updateAllUI();
+            showToast("🏆 DFB-Pokal-Spieltag! K.o.-Spiele mit Verlängerung & Elfmeterschießen!", "amber");
+            return;
+        }
         gameState.currentMatches = generateMatchdayFixtures(gameState);
-        gameState.expandedMatches = [true, true, true];
+        gameState.expandedMatches = [false, false, false];
         saveGameState();
         updateAllUI();
     }
@@ -4580,7 +4936,7 @@ function triggerEndOfSeason() {
         gameState.isPromotionBonusPhase = true;
         gameState.pendingPromotionTargetLeague = outcome.nextLeague;
         gameState.currentMatches = generatePromotionBonusFixture(gameState, outcome.nextLeague);
-        gameState.expandedMatches = [true];
+        gameState.expandedMatches = [false];
         saveGameState();
         updateAllUI();
         showToast("🏆 Aufstieg geschafft! Bonusspiel vor dem Saisonwechsel freigeschaltet!", "amber");
@@ -4994,6 +5350,9 @@ window.proceedToNextSeason = function() {
     gameState.currentLeague = nextLid;
     viewedTableLeagueId = nextLid;
     gameState.matchday = 1;
+    gameState.isPokalMatchday = false;
+    gameState.pokalRoundsPlayedThisSeason = 0;
+    gameState.nextPokalMatchday = 6 + Math.floor(Math.random() * 3);
     gameState.seasonGrades = [];
     gameState.backgroundSeasonGrades = [];
     gameState.sraSeasonGrades = [];
@@ -5001,7 +5360,7 @@ window.proceedToNextSeason = function() {
     gameState.allLeagueStandings = createAllLeaguesStandingsMap();
     gameState.standings = gameState.allLeagueStandings[nextLid];
     gameState.currentMatches = generateMatchdayFixtures(gameState);
-    gameState.expandedMatches = [true, true, true];
+    gameState.expandedMatches = [false, false, false];
 
     document.getElementById("modal-season-end").classList.add("hidden");
     saveGameState();
