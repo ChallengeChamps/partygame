@@ -3962,8 +3962,19 @@ window.skipMatchday = function() {
         return;
     }
 
+    const sameLeagueYouthIds = new Set(
+        getActiveYouthRoster()
+            .filter(y => {
+                const yLid = y.role === "sr"
+                    ? (gameState.srLeagueMap[y.id] ?? y.league)
+                    : (gameState.sraLeagueMap[y.id] ?? y.league);
+                return yLid === gameState.currentLeague;
+            })
+            .map(y => y.id)
+    );
+
     simulateBackgroundTableMatchday(gameState);
-    simulateBackgroundOfficialsMatchday(gameState, new Set());
+    simulateBackgroundOfficialsMatchday(gameState, sameLeagueYouthIds);
     simulateOtherLeagueYouthOfficialsMatchday(gameState);
     const lg = LEAGUES[gameState.currentLeague] || LEAGUES[4];
     if (gameState.matchday >= lg.matchdays) {
